@@ -368,6 +368,11 @@ _QuestieComms._nextBroadcastData = {}
 
 function _QuestieComms:BroadcastQuestLog(eventName, sendMode, targetPlayer) -- broadcast quest update to group or raid
     if _QuestieComms._isBroadcasting then
+        for _, queued in ipairs(_QuestieComms._nextBroadcastData) do
+            if queued[2] == sendMode and queued[3] == targetPlayer then
+                return -- the same broadcast is already queued
+            end
+        end
         tinsert(_QuestieComms._nextBroadcastData, {eventName, sendMode, targetPlayer})
         return
     end
@@ -614,6 +619,12 @@ _QuestieComms.packets = {
         end,
         read = function(self)
             Questie.Debug(Questie.DEBUG_INFO, "[QuestieComms] Received: QC_ID_REQUEST_FULL_QUESTLIST")
+            -- Requests are only ever sent to the group (see RequestQuestLog). OnCommReceived_unsafe
+            -- already checks that group distributions come from a group member, so answering only those
+            -- keeps players outside the group (e.g. via GUILD or CHANNEL) from receiving our quest log.
+            if not groupMessageDistributions[self.distribution] then
+                return
+            end
             if GetUnitName("Player", true) ~= self.playerName then
                 _QuestieComms:BroadcastQuestLog("QC_ID_BROADCAST_FULL_QUESTLIST", "WHISPER", self.playerName)
                 -- Full quest-log requests are also the reload/join convergence point for the
@@ -707,6 +718,7 @@ function _QuestieComms:OnCommReceived_unsafe(message, distribution, sender)
                 end
 
                 decompressedData.playerName = sender;
+                decompressedData.distribution = distribution
                 Questie.Debug(Questie.DEBUG_DEVELOP, "Executing message ID: ", decompressedData.msgId, "From: ", sender, "MessageVersion:",
                     decompressedData.msgVer)
 

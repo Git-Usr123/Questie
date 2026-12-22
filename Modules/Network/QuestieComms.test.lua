@@ -256,5 +256,77 @@ describe("QuestieComms", function()
 
             assert.are_equal(2, deserializeCalls)
         end)
+
+        it("should hand the distribution to the packet handler", function()
+            _G.floor = math.floor
+            QuestieSerializer.Deserialize = function()
+                return {msgVer = 5.0, msgId = 11, ver = "0.0.0"}
+            end
+            local received
+            QuestieComms.private.packets[11].read = function(packet) received = packet end
+            -- debugEnabled skips the outdated-version check, which is not part of this test
+            local originalDebugEnabled = Questie.db.profile.debugEnabled
+            Questie.db.profile.debugEnabled = true
+
+            QuestieComms.private:OnCommReceived_unsafe("payload", "PARTY", playerName)
+
+            Questie.db.profile.debugEnabled = originalDebugEnabled
+            assert.are_equal(playerName, received.playerName)
+            assert.are_equal("PARTY", received.distribution)
+        end)
+    end)
+
+    describe("QC_ID_REQUEST_FULL_QUESTLIST", function()
+        local CommsVisibility
+
+        before_each(function()
+            CommsVisibility = QuestieLoader:ImportModule("CommsVisibility")
+            CommsVisibility.ScheduleSnapshot = spy.new(function() end)
+            QuestieComms.private.BroadcastQuestLog = spy.new(function() end)
+        end)
+
+        it("should whisper the quest log to a group member asking over a group distribution", function()
+            for _, distribution in ipairs({"PARTY", "RAID", "INSTANCE_CHAT"}) do
+                QuestieComms.private.packets[11].read({playerName = playerName, distribution = distribution})
+            end
+
+            assert.spy(QuestieComms.private.BroadcastQuestLog).was.called(3)
+            assert.spy(QuestieComms.private.BroadcastQuestLog).was.called_with(
+                QuestieComms.private, "QC_ID_BROADCAST_FULL_QUESTLIST", "WHISPER", playerName
+            )
+            assert.spy(CommsVisibility.ScheduleSnapshot).was.called(3)
+        end)
+
+        it("should not answer a request from outside the group", function()
+            for _, distribution in ipairs({"GUILD", "CHANNEL", "YELL"}) do
+                QuestieComms.private.packets[11].read({playerName = playerName, distribution = distribution})
+            end
+
+            assert.spy(QuestieComms.private.BroadcastQuestLog).was.not_called()
+            assert.spy(CommsVisibility.ScheduleSnapshot).was.not_called()
+        end)
+    end)
+
+    describe("BroadcastQuestLog", function()
+        before_each(function()
+            _G.tinsert = table.insert
+            QuestieComms.private._nextBroadcastData = {}
+            QuestieComms.private._isBroadcasting = true
+        end)
+
+        after_each(function()
+            QuestieComms.private._isBroadcasting = false
+        end)
+
+        it("should queue a whisper to the same player only once while broadcasting", function()
+            QuestieComms.private:BroadcastQuestLog("QC_ID_BROADCAST_FULL_QUESTLIST", "WHISPER", playerName)
+            QuestieComms.private:BroadcastQuestLog("QC_ID_BROADCAST_FULL_QUESTLIST", "WHISPER", playerName)
+            QuestieComms.private:BroadcastQuestLog("QC_ID_BROADCAST_FULL_QUESTLIST", "WHISPER", "AnotherPlayer")
+
+            assert.are_same({
+                {"QC_ID_BROADCAST_FULL_QUESTLIST", "WHISPER", playerName},
+                {"QC_ID_BROADCAST_FULL_QUESTLIST", "WHISPER", "AnotherPlayer"},
+            }, QuestieComms.private._nextBroadcastData)
+        end)
     end)
 end)
