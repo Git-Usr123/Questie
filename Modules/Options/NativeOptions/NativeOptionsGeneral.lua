@@ -110,6 +110,17 @@ function QuestieOptionsEngine.tabs.general:Initialize()
                             QuestiePartyObjectives:Update()
                         end,
                     },
+                    suppressOutdatedWarning = {
+                        type = "checkbox",
+                        order = 7.4,
+                        title = "Hide outdated version warning",
+                        tooltip = "Do not print a chat message when a group member has a newer Questie version than you.",
+                        width = "full",
+                        get = function() return Questie.db.profile.suppressOutdatedWarning end,
+                        set = function(info, value)
+                            Questie.db.profile.suppressOutdatedWarning = value
+                        end,
+                    },
                     questAnnounceTypes = {
                         type = "container",
                         order = 7.5,

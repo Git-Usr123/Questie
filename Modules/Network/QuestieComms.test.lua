@@ -256,5 +256,71 @@ describe("QuestieComms", function()
 
             assert.are_equal(2, deserializeCalls)
         end)
+
+        describe("outdated version warning", function()
+            local originalPrint
+            local originalGetAddonVersionInfo
+            local originalStrsplit
+            local originalFloor
+
+            before_each(function()
+                -- The mocked strsplit treats the delimiter as a Lua pattern, so "." would split on every character
+                originalStrsplit = _G.strsplit
+                _G.strsplit = function(_, str)
+                    return str:match("^(%d+)%.(%d+)%.(%d+)$")
+                end
+                originalFloor = _G.floor
+                _G.floor = math.floor
+                -- Makes the l10n module table callable; the comms module already holds a reference to it
+                dofile("Localization/l10n.lua")
+
+                local QuestieLib = QuestieLoader:ImportModule("QuestieLib")
+                originalGetAddonVersionInfo = QuestieLib.GetAddonVersionInfo
+                QuestieLib.GetAddonVersionInfo = function() return 1, 0, 0 end
+
+                originalPrint = Questie.Print
+                Questie.Print = spy.new(function() end)
+                Questie.db.profile.debugEnabled = false
+                Questie.db.profile.suppressOutdatedWarning = false
+
+                local msgId = QuestieComms.private.QC_ID_BROADCAST_QUEST_UPDATE
+                QuestieComms.private.packets[msgId].read = spy.new(function() end)
+                QuestieSerializer.Deserialize = function()
+                    return {msgVer = 5.0, msgId = msgId, ver = "1.0.1"}
+                end
+            end)
+
+            after_each(function()
+                QuestieLoader:ImportModule("QuestieLib").GetAddonVersionInfo = originalGetAddonVersionInfo
+                Questie.Print = originalPrint
+                Questie.db.profile.suppressOutdatedWarning = nil
+                _G.strsplit = originalStrsplit
+                _G.floor = originalFloor
+            end)
+
+            it("should warn once when a group member has a newer version", function()
+                QuestieComms.private:OnCommReceived_unsafe("payload", "PARTY", playerName)
+                QuestieComms.private:OnCommReceived_unsafe("payload", "PARTY", playerName)
+
+                assert.spy(Questie.Print).was.called(2)
+            end)
+
+            it("should not warn when the option to hide the warning is enabled", function()
+                Questie.db.profile.suppressOutdatedWarning = true
+
+                QuestieComms.private:OnCommReceived_unsafe("payload", "PARTY", playerName)
+
+                assert.spy(Questie.Print).was.not_called()
+            end)
+
+            it("should still process the packet when the warning is hidden", function()
+                Questie.db.profile.suppressOutdatedWarning = true
+                local msgId = QuestieComms.private.QC_ID_BROADCAST_QUEST_UPDATE
+
+                QuestieComms.private:OnCommReceived_unsafe("payload", "PARTY", playerName)
+
+                assert.spy(QuestieComms.private.packets[msgId].read).was.called(1)
+            end)
+        end)
     end)
 end)

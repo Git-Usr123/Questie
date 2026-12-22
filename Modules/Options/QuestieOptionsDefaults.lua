@@ -173,6 +173,7 @@ function QuestieOptionsDefaults:Load()
             questAnnounceIncompleteBreadcrumb = true,
             questAnnounceLocally = false,
             showPartyQuestObjectives = true,
+            suppressOutdatedWarning = false,
             hideUnexploredMapIcons = false,
             hideUntrackedQuestsMapIcons = false,
             hideUnfocusedQuestObjectiveIcons = false,
