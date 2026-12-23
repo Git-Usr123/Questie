@@ -125,6 +125,7 @@ describe("HereBeDragons-Pins world map", function()
             local hbd = QuestieLoader:ImportModule("HBD")
             hbd.GetPlayerWorldPosition = function() return playerX, playerY, 0 end
             hbd.GetPlayerZone = function() return 1 end
+            _G.Minimap.IsVisible = function() return true end
             _G.Minimap.GetScale = function() return 1 end
             _G.Minimap.GetWidth = function() return 140 end
             _G.Minimap.GetHeight = function() return 140 end
