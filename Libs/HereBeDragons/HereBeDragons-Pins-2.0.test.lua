@@ -7,6 +7,7 @@ describe("HereBeDragons-Pins world map", function()
     local savedGlobals
     local pins
     local map
+    local scripts
 
     local function CreateMapIcon()
         return {
@@ -54,7 +55,12 @@ describe("HereBeDragons-Pins world map", function()
             return pairs(self.activePins)
         end
 
-        local frame = {SetScript = function() end, UnregisterAllEvents = function() end, RegisterEvent = function() end}
+        scripts = {}
+        local frame = {
+            SetScript = function(_, name, handler) scripts[name] = handler end,
+            UnregisterAllEvents = function() end,
+            RegisterEvent = function() end,
+        }
         QuestieLoader:ImportModule("HBD").RegisterCallback = function() end
         _G.CreateFrame = function() return frame end
         _G.CreateFromMixins = function(mixin)
@@ -99,6 +105,45 @@ describe("HereBeDragons-Pins world map", function()
         local other = WorldMapFrame.pinPools[pins.worldmapPinTemplate]
         assert.is_not_nil(other)
         assert.are_not.equal(original, other)
+    end)
+
+    describe("minimap placement", function()
+        local playerX, playerY
+
+        local function CreateMinimapIcon()
+            return {
+                SetParent = function() end,
+                ClearAllPoints = function() end,
+                SetPoint = function() end,
+                Show = function(self) self.shown = true end,
+                Hide = function(self) self.shown = false end,
+            }
+        end
+
+        before_each(function()
+            playerX, playerY = 0, 0
+            local hbd = QuestieLoader:ImportModule("HBD")
+            hbd.GetPlayerWorldPosition = function() return playerX, playerY, 0 end
+            hbd.GetPlayerZone = function() return 1 end
+            _G.Minimap.GetScale = function() return 1 end
+            _G.Minimap.GetWidth = function() return 140 end
+            _G.Minimap.GetHeight = function() return 140 end
+        end)
+
+        it("shows the icons around the destination of a teleport without the player moving", function()
+            local departure, destination = CreateMinimapIcon(), CreateMinimapIcon()
+            pins:AddMinimapIconWorld(Questie, departure, 0, 10, 10)
+            pins:AddMinimapIconWorld(Questie, destination, 0, 5010, 5010)
+            scripts.OnUpdate(nil, 0.1)
+            assert.is_true(departure.shown)
+
+            playerX, playerY = 5000, 5000
+            scripts.OnUpdate(nil, 0.1) -- per-frame update of the already active icons
+            scripts.OnUpdate(nil, 1.1) -- periodic search for icons which came into range
+
+            assert.is_true(destination.shown)
+            assert.is_false(departure.shown)
+        end)
     end)
 
     describe("world map placement", function()

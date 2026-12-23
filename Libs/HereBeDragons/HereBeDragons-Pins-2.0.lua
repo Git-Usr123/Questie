@@ -145,6 +145,8 @@ local indoors = GetCVar("minimapZoom")+0 == pins.Minimap:GetZoom() and "outdoor"
 local minimapPinCount, queueFullUpdate = 0, false
 local minimapScale, minimapShape, mapRadius, minimapWidth, minimapHeight, mapSin, mapCos
 local lastZoom, lastFacing, lastXY, lastYY
+-- Questie modification: player position of the last search through all minimap pins, see UpdateMinimapPins
+local lastSearchX, lastSearchY
 
 local function drawMinimapPin(pin, data)
     local xDist, yDist = lastXY - data.x, lastYY - data.y
@@ -250,7 +252,11 @@ local function UpdateMinimapPins(force)
         force = true
     end
 
-    if x ~= lastXY or y ~= lastYY or diffZoom or facing ~= lastFacing or force then
+    -- Questie modification: compare with the last search, not with lastXY/lastYY. UpdateMinimapIconPosition
+    -- updates those each frame but only moves active pins, so after a teleport nothing new showed up until the player moved.
+    if x ~= lastSearchX or y ~= lastSearchY or diffZoom or facing ~= lastFacing or force then
+        lastSearchX, lastSearchY = x, y
+
         -- minimap information
         minimapShape = GetMinimapShape and minimap_shapes[GetMinimapShape() or "ROUND"]
         minimapWidth = pins.Minimap:GetWidth() / 2
